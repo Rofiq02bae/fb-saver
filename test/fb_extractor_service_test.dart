@@ -9,6 +9,53 @@ void main() {
     service = FbExtractorService();
   });
 
+  test('uses desktop browser headers by default (mobile UA gets HTTP 400)', () {
+    // Regression: the app shipped with a bare mobile UA and every
+    // facebook.com/share/ link failed with HTTP 400 + an error page,
+    // surfacing as a misleading "format changed" error.
+    expect(FbExtractorService.desktopUserAgent, contains('Windows NT 10.0'));
+    expect(FbExtractorService.desktopUserAgent, isNot(contains('Mobile')));
+    expect(
+      FbExtractorService.defaultHeaders['Sec-Fetch-Dest'],
+      'document',
+    );
+    expect(
+      FbExtractorService.defaultHeaders['User-Agent'],
+      FbExtractorService.desktopUserAgent,
+    );
+  });
+
+  test('parses real desktop-page fbcdn URLs from a share link', () {
+    // Shape of the HTML Facebook returns for a /share/ link when fetched
+    // with desktop headers (verified 2026-12-25): escaped fbcdn URLs.
+    const html = '''
+      <html>
+        <head>
+          <meta property="og:title" content="Video Share" />
+          <meta property="og:image" content="https://scontent.example.com/thumb.jpg" />
+        </head>
+        <body>
+          <script>
+            {"browser_native_hd_url":"https:\\/\\/video-dfw5-2.xx.fbcdn.net\\/o1\\/v\\/t2\\/f2\\/m366\\/clip.mp4?oe=6B340F40",
+             "browser_native_sd_url":"https:\\/\\/video-dfw6-1.xx.fbcdn.net\\/o1\\/v\\/t2\\/f2\\/m412\\/clip.mp4?oe=6B3422CF"}
+          </script>
+        </body>
+      </html>
+    ''';
+
+    final info = service.parseHtml(
+      htmlBody: html,
+      sourceUrl: 'https://www.facebook.com/share/1DVHHSgTAM/',
+      hintedType: MediaType.unknown,
+    );
+
+    expect(info.mediaType, MediaType.video);
+    expect(info.hasHd, isTrue);
+    expect(info.hasSd, isTrue);
+    expect(info.sdVideoUrl, startsWith('https://video-dfw6-1.xx.fbcdn.net/'));
+    expect(info.hdVideoUrl, startsWith('https://video-dfw5-2.xx.fbcdn.net/'));
+  });
+
   test('parses HD and SD video URLs and Open Graph metadata', () {
     const html = '''
       <html>

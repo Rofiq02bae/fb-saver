@@ -9,9 +9,28 @@ class FbExtractorService {
 
   final Dio _dio;
 
-  static const String _mobileUserAgent =
-      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36';
+  /// Desktop browser headers, exposed for testing.
+  ///
+  /// A bare mobile User-Agent gets HTTP 400 / a login wall from Facebook
+  /// (verified 2026-12-25 on a facebook.com/share/ link: mobile UA ->
+  /// 400 + 3.6 KB error page with no media markers; desktop UA -> 200,
+  /// redirect to the /posts/ URL, browser_native_sd/hd_url present).
+  /// Do not switch this back to a mobile UA.
+  static const String desktopUserAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+  static const Map<String, String> defaultHeaders = {
+    'User-Agent': desktopUserAgent,
+    'Accept':
+        'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+    'Cache-Control': 'no-cache',
+    'Sec-Fetch-Dest': 'document',
+    'Sec-Fetch-Mode': 'navigate',
+    'Sec-Fetch-Site': 'none',
+    'Sec-Fetch-User': '?1',
+  };
 
   static Dio _createDefaultDio() {
     return Dio(
@@ -21,13 +40,7 @@ class FbExtractorService {
         followRedirects: true,
         maxRedirects: 8,
         validateStatus: (status) => status != null && status < 500,
-        headers: const {
-          'User-Agent': _mobileUserAgent,
-          'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
-          'Cache-Control': 'no-cache',
-        },
+        headers: defaultHeaders,
       ),
     );
   }
@@ -53,6 +66,12 @@ class FbExtractorService {
     }
     if (statusCode == 401 || statusCode == 403) {
       throw const FbSaverException(FbErrorType.privateOrDeleted, 'HTTP 401/403');
+    }
+    if (statusCode == 400) {
+      // Facebook rejects the request itself (e.g. bare mobile UA on a
+      // /share/ link returns 400 + an error page). That is a request
+      // problem, not a changed page format.
+      throw const FbSaverException(FbErrorType.network, 'HTTP 400');
     }
     if (statusCode >= 500) {
       throw FbSaverException(FbErrorType.network, 'HTTP $statusCode');
