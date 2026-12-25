@@ -1,0 +1,50 @@
+name: fb_saver
+description: Aplikasi lintas platform untuk mengunduh foto, video, dan Reel Facebook publik yang dimiliki atau diizinkan pengguna.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.41.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^3.5.0
+
+  # Networking & HTML parsing
+  dio: ^5.8.0
+  html: ^0.15.6
+
+  # Gallery saving (MediaStore on Android, Photos library on iOS)
+  gal: ^3.0.2
+
+  # Permissions
+  permission_handler: 13.1.1
+
+  # Share sheet & receiving share intents
+  share_plus: ^13.3.1
+  cross_file: ^0.3.4+2
+  receive_sharing_intent: ^1.9.0
+
+  # Images & storage
+  cached_network_image: ^4.1.2
+  path_provider: ^2.1.5
+  path: ^1.9.1
+  shared_preferences: ^2.5.3
+
+  # Opening local files & formatting
+  open_filex: ^4.7.0
+  intl: ^0.20.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
