@@ -40,6 +40,9 @@ jobs:
           pub-cache: true
           pub-cache-key: "flutter-pub-:os:-:channel:-:version:-:arch:-:hash:"
 
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+
       - name: Cache Android SDK 37 and NDK r28c
         uses: actions/cache@v4
         with:
