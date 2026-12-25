@@ -3,7 +3,7 @@ analyzer:
     - build/**
     - android/**
     - ios/**
-include: package:flutter_lints/flutter_lints.yaml
+include: package:flutter_lints/flutter.yaml
 
 linter:
   rules:
