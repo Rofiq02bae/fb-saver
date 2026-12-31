@@ -40,6 +40,16 @@ Ikuti langkah-langkah di bawah ini secara berurutan untuk menulis ulang proyek i
   - Unggah hasil file `.apk` sebagai artefak menggunakan `actions/upload-artifact@v4`.
 - [ ] Verifikasi hasil akhir dengan menjalankan `./gradlew assembleDebug` secara lokal.
 
+## Tahap 6: Fitur "Save for 48 Hours" (Profil > Settings)
+- [ ] Tambahkan dependensi `androidx.work:work-runtime-ktx` pada `app/build.gradle.kts`.
+- [ ] Buat `StatusTempWorker.kt` (`CoroutineWorker`) yang bertugas:
+  1. Membaca URI SAF `.Statuses` (WA Reguler & WA Business) yang sudah memiliki *persisted permission*, lalu menyalin file media baru ke `File(context.filesDir, "temp_statuses")`.
+  2. Menghapus otomatis file di `temp_statuses` jika `System.currentTimeMillis() - file.lastModified() > 172_800_000L` (48 jam).
+- [ ] Tambahkan menu **Profil > Settings** (atau layar/dialog Settings dari ikon Profil di TopAppBar) yang berisi:
+  - Toggle/Switch **"Save for 48 Hours"** (menjadwalkan `PeriodicWorkRequest` 2 jam + langsung menjalankan `OneTimeWorkRequest` pertama kali saat diaktifkan, serta membatalkan worker saat dimatikan).
+  - Tombol **"Bersihkan Cache Sementara"** untuk menghapus isi `temp_statuses` secara manual.
+- [ ] Perbarui `StatusRepository.kt` dan `StatusModel.kt` agar membaca gabungan file dari SAF `.Statuses` dan `temp_statuses` (tanpa duplikat), serta menampilkan badge sisa waktu (contoh: `"36j tersisa"`) pada item yang berasal dari folder sementara.
+
 ---
 
 ## Instruksi Awal untuk Agen OpenCode

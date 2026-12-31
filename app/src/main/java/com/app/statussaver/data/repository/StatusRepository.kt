@@ -7,12 +7,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import com.app.statussaver.data.model.StatusItem
 import com.app.statussaver.data.model.WhatsAppSource
 import com.app.statussaver.utils.GallerySaver
+import com.app.statussaver.worker.StatusTempScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 
 class StatusRepository(private val context: Context) {
@@ -20,35 +23,84 @@ class StatusRepository(private val context: Context) {
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp")
     private val videoExtensions = setOf("mp4")
 
-    fun listStatuses(treeUri: Uri, source: WhatsAppSource): List<StatusItem> {
-        val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
-        val root = if (tree.name == ".Statuses") {
-            tree
-        } else {
-            tree.findFile(".Statuses") ?: tree
+    fun listStatuses(treeUri: Uri?, source: WhatsAppSource): List<StatusItem> {
+        // Utamakan sumber SAF (.Statuses aktif) lalu gabungkan cache temp_statuses.
+        val byName = LinkedHashMap<String, StatusItem>()
+
+        if (treeUri != null) {
+            val tree = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull()
+            if (tree != null) {
+                val root = if (tree.name == ".Statuses") {
+                    tree
+                } else {
+                    tree.findFile(".Statuses") ?: tree
+                }
+                val files = runCatching { root.listFiles() }.getOrDefault(emptyArray())
+                for (file in files) {
+                    if (!file.isFile) continue
+                    val name = file.name ?: continue
+                    if (name == ".nomedia") continue
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    val isImage = ext in imageExtensions
+                    val isVideo = ext in videoExtensions
+                    if (!isImage && !isVideo) continue
+                    byName[name] = StatusItem(
+                        uri = file.uri,
+                        name = name,
+                        isVideo = isVideo,
+                        sizeBytes = file.length(),
+                        lastModified = file.lastModified(),
+                        source = source,
+                    )
+                }
+            }
         }
-        val items = mutableListOf<StatusItem>()
-        val files = runCatching { root.listFiles() }.getOrDefault(emptyArray())
-        for (file in files) {
+
+        val now = System.currentTimeMillis()
+        val tempDir = StatusTempScheduler.tempDir(context)
+        val tempFiles = runCatching { tempDir.listFiles() }.getOrNull().orEmpty()
+        for (file in tempFiles) {
             if (!file.isFile) continue
-            val name = file.name ?: continue
+            val name = file.name
+            if (name.endsWith(".tmp")) {
+                runCatching { file.delete() }
+                continue
+            }
             if (name == ".nomedia") continue
             val ext = name.substringAfterLast('.', "").lowercase()
             val isImage = ext in imageExtensions
             val isVideo = ext in videoExtensions
             if (!isImage && !isVideo) continue
-            items.add(
-                StatusItem(
-                    uri = file.uri,
-                    name = name,
-                    isVideo = isVideo,
-                    sizeBytes = file.length(),
-                    lastModified = file.lastModified(),
-                    source = source,
-                ),
+
+            val lastModified = file.lastModified()
+            val expiresAt = lastModified + StatusTempScheduler.EXPIRY_MS
+            if (now >= expiresAt) {
+                runCatching { file.delete() }
+                continue
+            }
+            // Deduplikasi berdasarkan nama file: SAF yang sudah ada tidak ditimpa temp.
+            if (byName.containsKey(name)) continue
+
+            val contentUri = runCatching {
+                FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file,
+                )
+            }.getOrNull() ?: Uri.fromFile(file)
+            byName[name] = StatusItem(
+                uri = contentUri,
+                name = name,
+                isVideo = isVideo,
+                sizeBytes = file.length(),
+                lastModified = lastModified,
+                source = source,
+                isTemporary = true,
+                expiresAtMillis = expiresAt,
             )
         }
-        return items.sortedByDescending { it.lastModified }
+
+        return byName.values.sortedByDescending { it.lastModified }
     }
 
     suspend fun saveToGallery(item: StatusItem): Uri = withContext(Dispatchers.IO) {

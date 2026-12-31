@@ -48,3 +48,9 @@
 │               └── PermissionHelper.kt
 ├── build.gradle.kts
 └── settings.gradle.kts
+
+## 5. Aturan Teknis Fitur "Save for 48 Hours" (Temporary Cache)
+- **Direktori Penyimpanan Sementara:** Gunakan `File(context.filesDir, "temp_statuses")` agar file tidak membanjiri Galeri publik (`MediaStore`) sebelum pengguna menekan tombol Simpan Permanen.
+- **Background Scheduler:** Wajib menggunakan `androidx.work:work-runtime-ktx` (`CoroutineWorker` + `PeriodicWorkRequest`, interval 2 jam) untuk menyalin file baru dari SAF `.Statuses` dan menghapus file yang sudah berumur `> 48 jam` (`48 * 60 * 60 * 1000L` berdasarkan `file.lastModified()`).
+- **Preferensi Pengguna:** Simpan status aktif/nonaktif toggle menggunakan `DataStore Preferences` atau `SharedPreferences` ringan.
+- **Deduplikasi:** Saat menggabungkan status dari SAF `.Statuses` dan `temp_statuses` di `StatusRepository`, hindari duplikat berdasarkan nama file (`fileName`) dan utamakan sumber SAF jika keduanya masih ada.

@@ -9,6 +9,7 @@ import com.app.statussaver.data.model.StatusTab
 import com.app.statussaver.data.model.WhatsAppSource
 import com.app.statussaver.data.repository.StatusRepository
 import com.app.statussaver.utils.PermissionHelper
+import com.app.statussaver.worker.StatusTempScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,9 @@ data class StatusUiState(
     val isSaving: Boolean = false,
     val saveDone: Int = 0,
     val saveTotal: Int = 0,
+    val tempSavingEnabled: Boolean = false,
+    val tempCacheCount: Int = 0,
+    val tempCacheSizeBytes: Long = 0L,
     val message: String? = null,
     val errorMessage: String? = null,
 ) {
@@ -48,6 +52,11 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         refreshGrantedUris()
+        _state.update {
+            it.copy(
+                tempSavingEnabled = StatusTempScheduler.isEnabled(getApplication()),
+            )
+        }
         refresh()
         refreshSaved()
     }
@@ -95,10 +104,6 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
     fun refresh() {
         val current = _state.value
         val treeUri = current.currentUri
-        if (treeUri == null) {
-            _state.update { it.copy(isLoading = false, statuses = emptyList()) }
-            return
-        }
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             val result = runCatching {
@@ -106,19 +111,28 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
                     repository.listStatuses(treeUri, current.source)
                 }
             }
+            val stats = runCatching {
+                withContext(Dispatchers.IO) {
+                    StatusTempScheduler.tempStats(getApplication())
+                }
+            }.getOrDefault(0 to 0L)
             result.fold(
                 onSuccess = { items ->
                     _state.update {
+                        val updated = it.copy(
+                            isLoading = false,
+                            tempCacheCount = stats.first,
+                            tempCacheSizeBytes = stats.second,
+                        )
                         if (it.source == current.source) {
-                            it.copy(
-                                isLoading = false,
+                            updated.copy(
                                 statuses = items,
                                 selectedUris = it.selectedUris.filter { uri ->
                                     items.any { item -> item.uri.toString() == uri }
                                 }.toSet(),
                             )
                         } else {
-                            it.copy(isLoading = false)
+                            updated
                         }
                     }
                 },
@@ -126,6 +140,8 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
                     _state.update {
                         it.copy(
                             isLoading = false,
+                            tempCacheCount = stats.first,
+                            tempCacheSizeBytes = stats.second,
                             errorMessage = error.message ?: "Gagal membaca folder status",
                         )
                     }
@@ -212,6 +228,32 @@ class StatusViewModel(application: Application) : AndroidViewModel(application) 
             } finally {
                 refreshSaved()
             }
+        }
+    }
+
+    fun setTempSavingEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
+        StatusTempScheduler.setEnabled(app, enabled)
+        _state.update {
+            it.copy(
+                tempSavingEnabled = enabled,
+                message = if (enabled) {
+                    "Save for 48 Hours diaktifkan"
+                } else {
+                    "Save for 48 Hours dinonaktifkan"
+                },
+            )
+        }
+    }
+
+    fun clearTempCache() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val dir = StatusTempScheduler.tempDir(getApplication())
+                dir.listFiles()?.forEach { file -> runCatching { file.delete() } }
+            }
+            _state.update { it.copy(message = "Cache sementara berhasil dihapus") }
+            refresh()
         }
     }
 

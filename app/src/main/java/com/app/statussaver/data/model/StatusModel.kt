@@ -36,6 +36,8 @@ data class StatusItem(
     val lastModified: Long = 0L,
     val source: WhatsAppSource? = null,
     val isSaved: Boolean = false,
+    val isTemporary: Boolean = false,
+    val expiresAtMillis: Long? = null,
 ) {
     val mimeType: String
         get() {
@@ -48,4 +50,9 @@ data class StatusItem(
                 else -> if (isVideo) "video/mp4" else "image/*"
             }
         }
+
+    fun remainingMillis(now: Long = System.currentTimeMillis()): Long {
+        val expiresAt = expiresAtMillis ?: return 0L
+        return (expiresAt - now).coerceAtLeast(0L)
+    }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -65,6 +66,12 @@ fun MainScreen(
                     icon = { Icon(Icons.Default.DateRange, contentDescription = null) },
                     label = { Text("Riwayat") },
                 )
+                NavigationBarItem(
+                    selected = selectedIndex == 3,
+                    onClick = { selectedIndex = 3 },
+                    icon = { Icon(Icons.Default.Person, contentDescription = null) },
+                    label = { Text("Profil") },
+                )
             }
         },
     ) { innerPadding ->
@@ -83,9 +90,12 @@ fun MainScreen(
                     viewModel = statusViewModel,
                     onPreview = { previewItem = it },
                 )
-                else -> HistoryScreen(
+                2 -> HistoryScreen(
                     viewModel = fbViewModel,
                     onPreview = { previewItem = it },
+                )
+                else -> ProfileScreen(
+                    viewModel = statusViewModel,
                 )
             }
         }

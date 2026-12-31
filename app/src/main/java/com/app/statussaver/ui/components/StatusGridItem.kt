@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +102,31 @@ fun StatusGridItem(
                         modifier = Modifier.size(16.dp),
                     )
                 }
+            }
+        }
+
+        if (item.isTemporary) {
+            val totalMinutes = item.remainingMillis() / 60_000L
+            val hours = totalMinutes / 60L
+            val minutes = totalMinutes % 60L
+            val remainingLabel = if (hours > 0L) {
+                "Sisa ${hours}j ${minutes}m"
+            } else {
+                "Sisa ${minutes}m"
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = remainingLabel,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
     }

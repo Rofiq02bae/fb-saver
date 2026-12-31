@@ -210,7 +210,7 @@ fun WaStatusScreen(
         }
 
         val currentUri = state.currentUri
-        if (state.tab != StatusTab.SAVED && currentUri == null) {
+        if (state.tab != StatusTab.SAVED && currentUri == null && state.statuses.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
