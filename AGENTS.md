@@ -54,3 +54,27 @@
 - **Background Scheduler:** Wajib menggunakan `androidx.work:work-runtime-ktx` (`CoroutineWorker` + `PeriodicWorkRequest`, interval 2 jam) untuk menyalin file baru dari SAF `.Statuses` dan menghapus file yang sudah berumur `> 48 jam` (`48 * 60 * 60 * 1000L` berdasarkan `file.lastModified()`).
 - **Preferensi Pengguna:** Simpan status aktif/nonaktif toggle menggunakan `DataStore Preferences` atau `SharedPreferences` ringan.
 - **Deduplikasi:** Saat menggabungkan status dari SAF `.Statuses` dan `temp_statuses` di `StatusRepository`, hindari duplikat berdasarkan nama file (`fileName`) dan utamakan sumber SAF jika keduanya masih ada.
+
+## 6. Fitur Multi-Platform Saver: Threads, Instagram, X (post PUBLIK saja)
+Status: direncanakan 2027-01-01. Rewrite Kotlin (Tahap 1–6) SUDAH selesai 2026-12-31 — jangan ulangi tahap itu. Kerja berikutnya adalah Tahap 7 di `INIT.md`.
+
+### 6.1 Scope yang dikunci (keputusan user 2027-01-01)
+- **Hanya post publik.** Foto, video, Reel, carousel (IG), video/GIF (X), video/foto (Threads) dari post yang bisa dilihat tanpa login.
+- **DILARANG:** login / session cookie / kredensial apa pun, konten akun privat, konten yang dihapus/dibatasi, dan IG Story (di luar scope "post publik").
+- Kalau halaman mengembalikan login wall / privat / dihapus → lempar error yang jelas (`PRIVATE_OR_DELETED`), JANGAN diakali dengan cookie, WebView login, atau API pihak ketiga.
+- Motivasi user: muak dengan aplikasi saver di Play Store yang penuh iklan + langganan — aplikasi ini harus tetap tanpa iklan, tanpa langganan, tanpa akun.
+- Hanya download konten yang dimiliki user atau yang ia punya izin untuk mengunduh (aturan yang sama seperti FB Saver).
+
+### 6.2 Referensi cara kerja (situs web, dibaca 2027-01-01)
+- **X — https://x-downloader.com/en/:** tempel link video X → MP4, kualitas asli sampai Full HD/4K, tanpa signup; file di-stream langsung dari CDN X, tanpa re-encode; akun privat tidak bisa (butuh ekstensi browser mereka — di luar scope).
+- **Threads — https://www.threadsdownloader.com/:** hanya post publik; tempel link → "Load Videos" → pilihan MP4/JPEG sesuai yang tersedia di post; tidak membypass privasi akun.
+- **Instagram — https://sssinstagram.com/id:** tempel link post publik (video, Reel, foto, carousel) → preview → simpan; video MP4 sampai 1080p, foto resolusi penuh, carousel semua slide sekaligus; tanpa login, akun privat tidak terjangkau. CATATAN: halaman sssinstagram.com tidak bisa dibuka langsung saat riset (domain diblokir di tool baca), jadi klaim di atas diambil dari deskripsi sekunder (hasil pencarian) — metode IG di bawah ini WAJIB diverifikasi dulu terhadap satu post publik asli sebelum dianggap benar.
+
+### 6.3 Aturan ekstraksi per platform (ikuti pola `FbRepository.kt`)
+- **Aturan header yang sama seperti fix FB (`ad939c9`):** fetch halaman post WAJIB pakai desktop headers (`DESKTOP_USER_AGENT` Chrome 131 + `Accept`, `Accept-Language`, `Sec-Fetch-*` di `FbRepository.defaultHeaders`). JANGAN PERNAH pakai mobile UA untuk fetch halaman — Facebook membuktikan mobile UA dibalas HTTP 400. Mobile UA hanya boleh untuk download file langsung dari CDN (seperti `downloadSingleFile` sekarang).
+- **X (`XRepository`):** fetch halaman tweet dengan desktop headers; ambil varian video dari JSON yang tertanam di halaman (`extended_entities` / `video_info.variants`, host `video.twimg.com` / `pbs.twimg.com`); pilih MP4 bitrate tertinggi; GIF diperlakukan sebagai video (varian MP4-nya); foto dari `media_url_https` resolusi penuh (`?name=orig`).
+- **Threads (`ThreadsRepository`):** fetch halaman post `threads.net` dengan desktop headers; ambil media dari JSON yang tertanam di halaman (data post: `video_url` / daftar gambar); sediakan pilihan MP4 dan JPEG; post tanpa media → error `FORMAT_CHANGED` yang jelas.
+- **Instagram (`IgRepository`):** fetch halaman post dengan desktop headers; baca OG meta (`og:video`, `og:image`) + JSON yang tertanam (`video_url`, `display_url`, carousel `edges` — semua slide berurutan). IG paling agresif soal login wall: kalau HTML yang kembali adalah halaman login / kosong tanpa media, itu `PRIVATE_OR_DELETED`, bukan `FORMAT_CHANGED` — jangan di-retry berkali-kali.
+- **Arsitektur:** satu repository per platform (cerminan `FbRepository`), dipakai ulang: `DownloadService` (download + progres + cancel), `HistoryStorageService` (riwayat), taksonomi error `FbErrorType` yang sama (`NETWORK` / `PRIVATE_OR_DELETED` / `FORMAT_CHANGED`). Deteksi platform + jenis media di `FbUrlUtils` (diperluas) atau `PlatformUrlUtils` baru — jangan tulis validator kedua.
+- **DILARANG:** WebView, API pihak ketiga / API key downloader, login/cookie, dan library berat baru. Semua ekstraksi on-device, tanpa server perantara.
+- **Verifikasi sebelum selesai:** unit test per platform dengan fixture HTML asli (satu halaman post publik per platform, disimpan sebagai fixture — jangan fetch live di test); `./gradlew testDebugUnitTest` hijau; lalu uji manual satu link publik asli per platform di HP dan laporkan hasilnya.

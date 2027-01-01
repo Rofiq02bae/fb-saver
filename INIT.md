@@ -7,6 +7,8 @@ File ini berisi rencana kerja bertahap (*step-by-step*) untuk menginspeksi kode 
 ```markdown
 # INIT.md - Rencana Eksekusi Rewrite Flutter ke Kotlin + Jetpack Compose
 
+> STATUS 2027-01-01: Tahap 1–6 SELESAI (rewrite selesai 2026-12-31, commit `c3ecf5f` + `d5c9a3e` + `e8e6f38`). Jangan ulangi tahap itu. Kerja berikutnya adalah **Tahap 7** (multi-platform saver) di bawah.
+
 Ikuti langkah-langkah di bawah ini secara berurutan untuk menulis ulang proyek ini dan menyiapkan *automated build* di GitHub Actions. Patuhi seluruh aturan teknis pada `AGENTS.md`.
 
 ## Tahap 1: Audit Kode Flutter Lama & Pembersihan Struktur
@@ -50,7 +52,19 @@ Ikuti langkah-langkah di bawah ini secara berurutan untuk menulis ulang proyek i
   - Tombol **"Bersihkan Cache Sementara"** untuk menghapus isi `temp_statuses` secara manual.
 - [ ] Perbarui `StatusRepository.kt` dan `StatusModel.kt` agar membaca gabungan file dari SAF `.Statuses` dan `temp_statuses` (tanpa duplikat), serta menampilkan badge sisa waktu (contoh: `"36j tersisa"`) pada item yang berasal dari folder sementara.
 
+## Tahap 7: Multi-Platform Saver — Threads, Instagram, X (post PUBLIK saja)
+Aturan lengkap ada di `AGENTS.md` §6. Scope dikunci: post publik saja, tanpa login/cookie/kredensial, tanpa konten privat/dihapus, tanpa IG Story.
+
+- [ ] Perluas deteksi URL (di `FbUrlUtils` atau `PlatformUrlUtils` baru): kenali `threads.net` / `threads.com`, `instagram.com` (post `/p/`, Reel `/reel/`), `x.com` / `twitter.com` (`/status/`), beserta jenis medianya. Satu link yang tidak dikenali → error yang jelas, jangan ditebak.
+- [ ] Buat `ThreadsRepository.kt` (cerminan `FbRepository`): fetch halaman post dengan `FbRepository.defaultHeaders` (desktop headers — JANGAN mobile UA), parse JSON tertanam untuk `video_url` / gambar, sediakan pilihan MP4 + JPEG.
+- [ ] Buat `IgRepository.kt`: fetch halaman post dengan desktop headers; baca OG meta (`og:video`, `og:image`) + JSON tertanam (`video_url`, `display_url`, carousel `edges` semua slide berurutan). Login wall / HTML kosong tanpa media → `PRIVATE_OR_DELETED`, jangan di-retry.
+- [ ] Buat `XRepository.kt`: fetch halaman tweet dengan desktop headers; ambil varian video dari JSON tertanam (`extended_entities` / `video_info.variants`), pilih MP4 bitrate tertinggi; GIF pakai varian MP4-nya; foto `media_url_https` resolusi penuh.
+- [ ] Pakai ulang `DownloadService` (download + progres + cancel) dan `HistoryStorageService` (riwayat) yang sudah ada — jangan duplikasi logika download. Taksonomi error sama: `FbErrorType.NETWORK` / `PRIVATE_OR_DELETED` / `FORMAT_CHANGED`.
+- [ ] Tambah tab/pilihan platform di UI (ikuti pola `FbSaverScreen`): satu kolom link yang sama, platform terdeteksi otomatis dari URL; preview + pilihan kualitas (HD/SD) seperti FB Saver.
+- [ ] Verifikasi: unit test per platform dengan fixture HTML asli (satu halaman post publik per platform, disimpan sebagai fixture — jangan fetch live di test); `./gradlew testDebugUnitTest` hijau; lalu uji manual satu link publik asli per platform di HP dan laporkan hasilnya.
+- [ ] Referensi cara kerja (dibaca 2027-01-01): X → https://x-downloader.com/en/ ; Threads → https://www.threadsdownloader.com/ ; IG → https://sssinstagram.com/id (halamannya tidak bisa dibuka langsung saat riset — klaim IG dari deskripsi sekunder, WAJIB verifikasi live sebelum dianggap benar).
+
 ---
 
 ## Instruksi Awal untuk Agen OpenCode
-Mulai sekarang dengan **Tahap 1**: inspeksi isi folder `lib/`, `pubspec.yaml`, dan `.github/workflows/` (jika ada), lalu rangkum fitur-fitur yang ada pada aplikasi Flutter lama sebelum mulai membuat kerangka proyek Kotlin + Jetpack Compose.
+Mulai sekarang dengan **Tahap 7**: baca `AGENTS.md` §6 sampai paham (scope post publik saja, tanpa login), lalu kerjakan checklist Tahap 7 di atas secara berurutan. Tahap 1–6 sudah selesai — jangan diulangi. Kalau ada platform yang mentok login wall saat verifikasi live, laporkan apa adanya, jangan diakali dengan cookie/WebView.
