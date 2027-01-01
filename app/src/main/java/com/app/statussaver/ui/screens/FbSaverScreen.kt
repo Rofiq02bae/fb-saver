@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -59,6 +60,8 @@ import com.app.statussaver.ui.viewmodel.FbViewModel
 import com.app.statussaver.utils.FbUrlUtils
 import com.app.statussaver.utils.Formatters
 import com.app.statussaver.utils.MediaActions
+import com.app.statussaver.utils.PlatformUrlUtils
+import com.app.statussaver.utils.SupportedPlatform
 
 @Composable
 fun FbSaverScreen(
@@ -108,7 +111,7 @@ fun FbSaverScreen(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Unduh foto, video, dan Reel Facebook publik",
+            text = "Unduh foto, video, dan Reel publik dari Facebook, Threads, Instagram, dan X",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -133,9 +136,26 @@ fun FbSaverScreen(
                     viewModel.fetchPreview()
                 },
             ),
-            placeholder = { Text("Tempel tautan postingan Facebook di sini...") },
+            placeholder = { Text("Tempel tautan post Facebook, Threads, Instagram, atau X di sini...") },
             shape = RoundedCornerShape(16.dp),
         )
+        val detectedPlatform = PlatformUrlUtils.detectPlatform(state.url)
+        if (detectedPlatform != SupportedPlatform.UNKNOWN && state.url.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = "Platform terdeteksi: ${detectedPlatform.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
         Row(
@@ -393,7 +413,7 @@ private fun SuccessCard(savedCount: Int, onOpenGallery: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Text(
                 text = if (isAlbum) {
-                    "Semua foto berhasil disimpan ke Galeri! ($savedCount)"
+                    "Semua item berhasil disimpan ke Galeri! ($savedCount)"
                 } else {
                     "Berhasil disimpan ke Galeri!"
                 },

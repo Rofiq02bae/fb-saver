@@ -9,7 +9,14 @@ import com.app.statussaver.data.model.FbMediaInfo
 import com.app.statussaver.data.model.FbSaverException
 import com.app.statussaver.data.model.MediaType
 import com.app.statussaver.data.model.VideoQuality
+import com.app.statussaver.data.repository.DownloadService
 import com.app.statussaver.data.repository.FbRepository
+import com.app.statussaver.data.repository.HistoryStorageService
+import com.app.statussaver.data.repository.IgRepository
+import com.app.statussaver.data.repository.ThreadsRepository
+import com.app.statussaver.data.repository.XRepository
+import com.app.statussaver.utils.PlatformUrlUtils
+import com.app.statussaver.utils.SupportedPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +37,7 @@ enum class FbStatus {
 data class FbUiState(
     val status: FbStatus = FbStatus.IDLE,
     val url: String = "",
+    val platform: SupportedPlatform = SupportedPlatform.UNKNOWN,
     val mediaInfo: FbMediaInfo? = null,
     val selectedQuality: VideoQuality = VideoQuality.HD,
     val progress: Float = 0f,
@@ -46,7 +54,11 @@ data class FbUiState(
 
 class FbViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = FbRepository(application)
-    private val _state = MutableStateFlow(FbUiState(history = repository.loadHistory()))
+    private val historyStorage = HistoryStorageService(application)
+    private val threadsRepository = ThreadsRepository(application)
+    private val igRepository = IgRepository(application)
+    private val xRepository = XRepository(application)
+    private val _state = MutableStateFlow(FbUiState(history = historyStorage.loadHistory()))
     val state: StateFlow<FbUiState> = _state.asStateFlow()
     private var activeJob: Job? = null
 
@@ -84,9 +96,11 @@ class FbViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun fetchPreviewInternal(target: String): FbMediaInfo? {
+        val platform = PlatformUrlUtils.detectPlatform(target)
         _state.update {
             it.copy(
                 url = target,
+                platform = platform,
                 status = FbStatus.FETCHING_PREVIEW,
                 mediaInfo = null,
                 errorMessage = null,
@@ -96,7 +110,21 @@ class FbViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         return try {
-            val info = repository.extractMedia(target)
+            val info = when (platform) {
+                SupportedPlatform.THREADS -> threadsRepository.extractMedia(target)
+                SupportedPlatform.INSTAGRAM -> igRepository.extractMedia(target)
+                SupportedPlatform.X -> xRepository.extractMedia(target)
+                SupportedPlatform.FACEBOOK -> repository.extractMedia(target)
+                SupportedPlatform.UNKNOWN -> {
+                    // Melempar error INVALID_LINK dengan pesan yang jelas.
+                    PlatformUrlUtils.parse(target)
+                    throw FbSaverException(
+                        FbErrorType.INVALID_LINK,
+                        "Unknown platform",
+                        "Tautan tidak dikenali. Gunakan tautan post publik Facebook, Threads, Instagram, atau X.",
+                    )
+                }
+            }
             val defaultQuality = if (info.hasHd) VideoQuality.HD else VideoQuality.SD
             _state.update {
                 it.copy(
@@ -157,10 +185,10 @@ class FbViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun runDownload(media: FbMediaInfo) {
-        val totalItems = if (media.mediaType.isVideoLike) {
-            1
-        } else {
-            media.photoUrls.size.coerceAtLeast(1)
+        val totalItems = when {
+            media.albumItems.isNotEmpty() && !media.mediaType.isVideoLike -> media.albumItems.size
+            media.mediaType.isVideoLike -> 1
+            else -> media.photoUrls.size.coerceAtLeast(1)
         }
         _state.update {
             it.copy(
@@ -177,24 +205,32 @@ class FbViewModel(application: Application) : AndroidViewModel(application) {
         }
         try {
             val quality = _state.value.selectedQuality
-            val savedItems = repository.downloadAndSave(media, quality) { progress ->
-                _state.update { state ->
-                    if (state.status != FbStatus.DOWNLOADING) {
-                        state
-                    } else {
-                        state.copy(
+            val platform = _state.value.platform
+            val savedItems = when (platform) {
+                SupportedPlatform.THREADS -> threadsRepository.downloadAndSave(media, quality) { progress ->
+                    applyProgress(progress)
+                }
+                SupportedPlatform.INSTAGRAM -> igRepository.downloadAndSave(media, quality) { progress ->
+                    applyProgress(progress)
+                }
+                SupportedPlatform.X -> xRepository.downloadAndSave(media, quality) { progress ->
+                    applyProgress(progress)
+                }
+                else -> repository.downloadAndSave(media, quality) { progress ->
+                    applyProgress(
+                        DownloadService.DownloadProgress(
                             progress = progress.progress,
                             receivedBytes = progress.receivedBytes,
                             totalBytes = progress.totalBytes,
                             speedBytesPerSec = progress.speedBytesPerSec,
-                            currentItemIndex = progress.currentIndex,
+                            currentIndex = progress.currentIndex,
                             totalItems = progress.totalItems,
-                        )
-                    }
+                        ),
+                    )
                 }
             }
             val updatedHistory = savedItems + _state.value.history
-            repository.saveHistory(updatedHistory)
+            historyStorage.saveHistory(updatedHistory)
             _state.update {
                 it.copy(
                     status = FbStatus.SUCCESS,
@@ -236,6 +272,23 @@ class FbViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun applyProgress(progress: DownloadService.DownloadProgress) {
+        _state.update { state ->
+            if (state.status != FbStatus.DOWNLOADING) {
+                state
+            } else {
+                state.copy(
+                    progress = progress.progress,
+                    receivedBytes = progress.receivedBytes,
+                    totalBytes = progress.totalBytes,
+                    speedBytesPerSec = progress.speedBytesPerSec,
+                    currentItemIndex = progress.currentIndex,
+                    totalItems = progress.totalItems,
+                )
+            }
+        }
+    }
+
     fun cancelDownload() {
         if (_state.value.status == FbStatus.DOWNLOADING) {
             activeJob?.cancel()
@@ -253,12 +306,12 @@ class FbViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeHistory(id: String) {
         val updated = _state.value.history.filterNot { it.id == id }
-        repository.saveHistory(updated)
+        historyStorage.saveHistory(updated)
         _state.update { it.copy(history = updated) }
     }
 
     fun clearHistory() {
-        repository.saveHistory(emptyList())
+        historyStorage.saveHistory(emptyList())
         _state.update { it.copy(history = emptyList()) }
     }
 

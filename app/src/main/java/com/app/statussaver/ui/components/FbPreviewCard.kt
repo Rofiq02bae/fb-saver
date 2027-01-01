@@ -106,7 +106,13 @@ fun FbPreviewCard(
                             ?: "Ukuran tidak diketahui",
                     )
                     if (media.mediaType == MediaType.ALBUM) {
-                        MetaChip(text = "${media.photoUrls.size} foto dalam album")
+                        MetaChip(
+                            text = if (media.albumItems.isNotEmpty()) {
+                                "${media.albumItems.size} item dalam album"
+                            } else {
+                                "${media.photoUrls.size} foto dalam album"
+                            },
+                        )
                     }
                 }
                 if (media.mediaType.isVideoLike) {

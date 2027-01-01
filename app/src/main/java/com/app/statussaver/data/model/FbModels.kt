@@ -32,9 +32,10 @@ enum class FbErrorType {
 class FbSaverException(
     val type: FbErrorType,
     val debugDetail: String? = null,
+    val customUserMessage: String? = null,
 ) : Exception(debugDetail ?: type.name) {
     val userMessage: String
-        get() = when (type) {
+        get() = customUserMessage ?: when (type) {
             FbErrorType.INVALID_LINK ->
                 "Tautan tidak valid. Masukkan tautan postingan Facebook yang benar."
             FbErrorType.UNSUPPORTED_LINK ->
@@ -54,6 +55,23 @@ class FbSaverException(
         }
 }
 
+data class FbMediaItem(
+    val mediaType: MediaType,
+    val url: String,
+    val hdVideoUrl: String? = null,
+    val sdVideoUrl: String? = null,
+    val thumbnailUrl: String? = null,
+) {
+    val isVideoLike: Boolean get() = mediaType.isVideoLike
+
+    fun videoUrlForQuality(quality: VideoQuality): String? {
+        if (quality == VideoQuality.HD && !hdVideoUrl.isNullOrEmpty()) return hdVideoUrl
+        if (!sdVideoUrl.isNullOrEmpty()) return sdVideoUrl
+        if (!hdVideoUrl.isNullOrEmpty()) return hdVideoUrl
+        return url.takeIf { isVideoLike }
+    }
+}
+
 data class FbMediaInfo(
     val sourceUrl: String,
     val mediaType: MediaType,
@@ -63,6 +81,7 @@ data class FbMediaInfo(
     val sdVideoUrl: String? = null,
     val photoUrls: List<String> = emptyList(),
     val fileSizeBytes: Long? = null,
+    val albumItems: List<FbMediaItem> = emptyList(),
 ) {
     val hasHd: Boolean get() = !hdVideoUrl.isNullOrEmpty()
     val hasSd: Boolean get() = !sdVideoUrl.isNullOrEmpty()
