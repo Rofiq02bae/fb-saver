@@ -1,0 +1,28 @@
+{
+  "__typename": "Tweet",
+  "id_str": "1800000000000000001",
+  "text": "Contoh video publik",
+  "mediaDetails": [
+    {
+      "type": "video",
+      "video_info": {
+        "variants": [
+          {
+            "content_type": "application/x-mpegURL",
+            "url": "https://video.twimg.com/ext_tw_video/1/pu/pl/sample.m3u8"
+          },
+          {
+            "bitrate": 256000,
+            "content_type": "video/mp4",
+            "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/480x270/low.mp4"
+          },
+          {
+            "bitrate": 2176000,
+            "content_type": "video/mp4",
+            "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/1280x720/high.mp4"
+          }
+        ]
+      }
+    }
+  ]
+}

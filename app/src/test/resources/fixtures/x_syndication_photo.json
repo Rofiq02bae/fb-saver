@@ -1,0 +1,15 @@
+{
+  "__typename": "Tweet",
+  "id_str": "1800000000000000003",
+  "text": "Dua foto publik",
+  "mediaDetails": [
+    {
+      "type": "photo",
+      "media_url_https": "https://pbs.twimg.com/media/photo_one.jpg?name=small"
+    },
+    {
+      "type": "photo",
+      "media_url_https": "https://pbs.twimg.com/media/photo_two.jpg"
+    }
+  ]
+}

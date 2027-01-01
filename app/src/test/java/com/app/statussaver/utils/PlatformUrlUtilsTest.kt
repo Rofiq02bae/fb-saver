@@ -24,6 +24,47 @@ class PlatformUrlUtilsTest {
     }
 
     @Test
+    fun acceptsThreadsShareLinkAndBuildsEmbedUrlFromCanonical() {
+        val share = PlatformUrlUtils.parse("https://www.threads.com/share/DMF6uUgx9f9?igsh=abc")
+        assertEquals(SupportedPlatform.THREADS, share.platform)
+        assertEquals("DMF6uUgx9f9", share.id)
+        assertEquals("https://www.threads.net/share/DMF6uUgx9f9", share.url)
+        assertTrue(PlatformUrlUtils.isThreadsPostUrl(share.url))
+        assertEquals(
+            false,
+            PlatformUrlUtils.isThreadsCanonicalPostUrl("https://www.threads.net/share/DMF6uUgx9f9"),
+        )
+        assertEquals(
+            "https://www.threads.net/@zuck/post/DMF6uUgx9f9/embed",
+            PlatformUrlUtils.threadsEmbedUrl(
+                "https://www.threads.net/@zuck/post/DMF6uUgx9f9?igsh=abc",
+            ),
+        )
+        assertEquals(
+            "https://www.threads.net/t/DMF6uUgx9f9/embed",
+            PlatformUrlUtils.threadsEmbedUrl("https://www.threads.com/t/DMF6uUgx9f9/"),
+        )
+        assertEquals(
+            null,
+            PlatformUrlUtils.threadsEmbedUrl("https://www.threads.net/share/DMF6uUgx9f9"),
+        )
+    }
+
+    @Test
+    fun buildsInstagramEmbedUrlForPostAndReel() {
+        val post = PlatformUrlUtils.parse("https://www.instagram.com/p/C3xroZhsXsN/")
+        assertEquals(
+            "https://www.instagram.com/p/C3xroZhsXsN/embed/captioned/",
+            PlatformUrlUtils.instagramEmbedUrl(post),
+        )
+        val reel = PlatformUrlUtils.parse("https://www.instagram.com/reel/DDrNmEpv3wn/")
+        assertEquals(
+            "https://www.instagram.com/reel/DDrNmEpv3wn/embed/captioned/",
+            PlatformUrlUtils.instagramEmbedUrl(reel),
+        )
+    }
+
+    @Test
     fun detectsInstagramPostAndReel() {
         assertEquals(
             SupportedPlatform.INSTAGRAM,

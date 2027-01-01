@@ -1,0 +1,22 @@
+{
+  "__typename": "Tweet",
+  "id_str": "1800000000000000002",
+  "text": "Mengutip post dengan video",
+  "quoted_tweet": {
+    "id_str": "1800000000000000001",
+    "mediaDetails": [
+      {
+        "type": "animated_gif",
+        "video_info": {
+          "variants": [
+            {
+              "bitrate": 0,
+              "content_type": "video/mp4",
+              "url": "https://video.twimg.com/tweet_video/sample_gif.mp4"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

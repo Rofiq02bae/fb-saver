@@ -8,11 +8,29 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object PlatformErrors {
-    fun privateOrDeleted(platform: SupportedPlatform, detail: String): FbSaverException =
+    fun privateOrDeleted(
+        platform: SupportedPlatform,
+        detail: String,
+        message: String? = null,
+    ): FbSaverException =
         FbSaverException(
             FbErrorType.PRIVATE_OR_DELETED,
             detail,
-            "Postingan ${platform.label} ini bersifat pribadi, memerlukan login, atau sudah dihapus.",
+            message ?: "Postingan ${platform.label} ini bersifat pribadi, memerlukan login, atau sudah dihapus.",
+        )
+
+    fun audienceRestricted(detail: String): FbSaverException =
+        FbSaverException(
+            FbErrorType.PRIVATE_OR_DELETED,
+            detail,
+            "Postingan Threads ini dibatasi audiensnya (tidak tersedia untuk semua orang), jadi tidak dapat diunduh tanpa login.",
+        )
+
+    fun xUnavailable(detail: String): FbSaverException =
+        FbSaverException(
+            FbErrorType.PRIVATE_OR_DELETED,
+            detail,
+            "Postingan X ini tidak tersedia, bersifat pribadi, dibatasi usia, atau sudah dihapus.",
         )
 
     fun formatChanged(
@@ -212,6 +230,12 @@ object PlatformNet {
             i++
         }
         return null
+    }
+
+    /** Mengubah isi string JSON yang sudah di-escape (mis. `https:\/\/...\u0026...`) menjadi teks biasa. */
+    fun decodeJsonString(raw: String): String {
+        val parsed = runCatching { Json.parse("\"$raw\"") as? String }.getOrNull()
+        return parsed ?: unescapeJsonUrl(raw)
     }
 
     fun unescapeJsonUrl(raw: String): String = raw

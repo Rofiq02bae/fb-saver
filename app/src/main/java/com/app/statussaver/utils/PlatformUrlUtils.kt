@@ -46,6 +46,7 @@ object PlatformUrlUtils {
 
     private val threadsPostRegex = Regex("""^/(@[A-Za-z0-9_.]+)/post/([A-Za-z0-9_-]+)/?$""")
     private val threadsShortRegex = Regex("""^/t/([A-Za-z0-9_-]+)/?$""")
+    private val threadsShareRegex = Regex("""^/share/([A-Za-z0-9_-]+)/?$""")
     private val instagramPostRegex = Regex("""^/(p|reel|reels|tv)/([A-Za-z0-9_-]+)(?:/.*)?$""")
     private val xStatusRegex = Regex("""^/([A-Za-z0-9_]+|i/web|i)/status(?:es)?/([0-9]+)(?:/.*)?$""")
 
@@ -137,6 +138,15 @@ object PlatformUrlUtils {
                 mediaHint = MediaType.UNKNOWN,
             )
         }
+        threadsShareRegex.matchEntire(path)?.let { match ->
+            val code = match.groupValues[1]
+            return PlatformLink(
+                platform = SupportedPlatform.THREADS,
+                url = "https://www.threads.net/share/$code",
+                id = code,
+                mediaHint = MediaType.UNKNOWN,
+            )
+        }
         throw FbSaverException(
             FbErrorType.UNSUPPORTED_LINK,
             "Unsupported Threads path on $host: $path",
@@ -188,7 +198,34 @@ object PlatformUrlUtils {
 
     fun isThreadsPostUrl(url: String): Boolean {
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()
+        return threadsPostRegex.matches(path) ||
+            threadsShortRegex.matches(path) ||
+            threadsShareRegex.matches(path)
+    }
+
+    /** Hanya URL kanonis /@user/post/<kode> atau /t/<kode> (bukan /share/). */
+    fun isThreadsCanonicalPostUrl(url: String): Boolean {
+        val path = runCatching { URI(url).path }.getOrNull().orEmpty()
         return threadsPostRegex.matches(path) || threadsShortRegex.matches(path)
+    }
+
+    /**
+     * URL halaman embed Threads dari URL kanonis: canonical + "/embed".
+     * Mengembalikan null bila URL bukan post kanonis.
+     */
+    fun threadsEmbedUrl(canonicalUrl: String): String? {
+        val uri = runCatching { URI(canonicalUrl) }.getOrNull() ?: return null
+        val path = uri.path.orEmpty()
+        if (!threadsPostRegex.matches(path) && !threadsShortRegex.matches(path)) return null
+        val trimmedPath = path.trimEnd('/')
+        return "https://www.threads.net$trimmedPath/embed"
+    }
+
+    fun instagramEmbedUrl(link: PlatformLink): String {
+        val isReel = link.mediaHint == MediaType.REEL ||
+            link.url.contains("/reel/", ignoreCase = true)
+        val kind = if (isReel) "reel" else "p"
+        return "https://www.instagram.com/$kind/${link.id}/embed/captioned/"
     }
 
     fun isInstagramPostUrl(url: String): Boolean {
